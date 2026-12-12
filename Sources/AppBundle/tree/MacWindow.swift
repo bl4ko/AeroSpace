@@ -324,7 +324,9 @@ extension WindowDetectedCallback {
 func learnMinSize(_ windowId: UInt32) async throws {
     try await Task.sleep(for: .milliseconds(100)) // Slow apps may still be resizing
     guard let window = Window.get(byId: windowId), let tile = window.lastAppliedLayoutPhysicalRect,
-          let actual = try await window.getAxSize(.cancellable) else { return }
+          let actual = try await window.getAxRect(.cancellable) else { return }
+    // macOS window tiling pushing its tile frame back is not the app's minimum size
+    if let monitor = window.nodeWorkspace?.workspaceMonitor, nativeTileHalf(actual, in: monitor.visibleRect) != nil { return }
     let minSize = CGSize(
         width: actual.width > tile.width + 1 ? max(actual.width, window.learnedMinSize.width) : window.learnedMinSize.width,
         height: actual.height > tile.height + 1 ? max(actual.height, window.learnedMinSize.height) : window.learnedMinSize.height,
