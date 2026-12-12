@@ -243,7 +243,14 @@ extension TilingContainer {
 
     @MainActor
     fileprivate func layoutAccordion(_ point: CGPoint, width: CGFloat, height: CGFloat, virtual: Rect, _ context: LayoutContext) async throws {
-        guard let mruIndex: Int = mostRecentChild?.ownIndex else { return }
+        guard let mostRecentChild, let mruIndex: Int = mostRecentChild.ownIndex else { return }
+        if config.accordionPadding == 0 { // Like a tabbed group: macOS z-order would mix the stacked children otherwise
+            for child in children where child != mostRecentChild {
+                child.hideInAccordion(virtual, context)
+            }
+            try await mostRecentChild.layoutRecursive(point, width: width, height: height, virtual: virtual, context)
+            return
+        }
         for (index, child) in children.enumerated() {
             let padding = CGFloat(config.accordionPadding)
             let (lPadding, rPadding): (CGFloat, CGFloat) = switch index {
@@ -272,6 +279,21 @@ extension TilingContainer {
                         context,
                     )
             }
+        }
+    }
+}
+
+extension TreeNode {
+    /// Parks the windows in the monitor corner, the same spot that hides windows of invisible workspaces
+    @MainActor
+    fileprivate func hideInAccordion(_ virtual: Rect, _ context: LayoutContext) {
+        lastAppliedLayoutPhysicalRect = nil
+        lastAppliedLayoutVirtualRect = virtual
+        if let window = self as? Window {
+            window.setAxFrame(context.workspace.workspaceMonitor.visibleRect.bottomRightCorner - CGPoint(x: 1, y: 1), nil)
+        }
+        for child in children {
+            child.hideInAccordion(virtual, context)
         }
     }
 }
