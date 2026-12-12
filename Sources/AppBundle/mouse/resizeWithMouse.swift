@@ -9,8 +9,12 @@ func resizedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutabl
     let windowId = ax.containingWindowId()
     Task.startUnstructured { @MainActor in
         guard let token: RunSessionGuard = .isServerEnabled else { return }
-        guard let windowId, let window = Window.get(byId: windowId), try await isManipulatedWithMouse(window) else {
+        guard let windowId, let window = Window.get(byId: windowId) else {
             scheduleCancellableCompleteRefreshSession(.ax(notif))
+            return
+        }
+        guard try await isManipulatedWithMouse(window) else {
+            if try await !adoptNativeTile(window, notif, token) { scheduleCancellableCompleteRefreshSession(.ax(notif)) }
             return
         }
         resizeWithMouseTask?.cancel()
