@@ -14,7 +14,12 @@ func adoptNativeTile(_ window: Window, _ notif: String, _ token: RunSessionGuard
           !rect.isNear(lastApplied, tolerance: 2), // Our own layout can land on a half when gaps are 0
           let half = nativeTileHalf(rect, in: workspace.workspaceMonitor.visibleRect)
     else { return false }
-    try await runLightSession(.ax(notif), token) { moveToHalf(window, half, workspace) }
+    try await runLightSession(.ax(notif), token) {
+        // The awaits above let other sessions move, close or fullscreen the window
+        if window.nodeWorkspace == workspace, window.parent is TilingContainer, workspace.fullscreenHolder == nil {
+            moveToHalf(window, half, workspace)
+        }
+    }
     return true
 }
 
@@ -36,12 +41,9 @@ func moveToHalf(_ window: Window, _ half: CardinalDirection, _ workspace: Worksp
     if root.allLeafWindowsRecursive.count < 2 { return }
     let inPlace = window.parent == root && root.children.count == 2 && root.layout == .tiles &&
         root.orientation == half.orientation && window.ownIndex == half.insertionOffset
-    if !inPlace { // Same restructure as `move` past the workspace edge
-        root.unbindFromParent()
-        let newRoot = TilingContainer(parent: workspace, adaptiveWeight: WEIGHT_AUTO, half.orientation, .tiles, index: 0)
-        root.bind(to: newRoot, adaptiveWeight: WEIGHT_AUTO, index: 0)
-        window.bind(to: newRoot, adaptiveWeight: WEIGHT_AUTO, index: half.insertionOffset)
-        root = newRoot
+    if !inPlace {
+        createImplicitContainerAndMoveWindow(window, workspace, half)
+        root = workspace.rootTilingContainer
     }
     // Side by side the others rarely fit their minimum sizes into half a laptop screen
     (root.children[1 - half.insertionOffset] as? TilingContainer)?.changeOrientation(half.orientation.opposite)
